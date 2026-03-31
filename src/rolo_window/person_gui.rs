@@ -1,11 +1,10 @@
 use crate::person_model::{AssocList, Person};
 use crate::rolo_window::{MainPanelEnum, Message, RoloGuiState};
 use crate::rolodex_model::{LabeledStrings, PersonIDName, RolodexBase};
-use iced::widget::{
-    button, column, combo_box, pick_list, row, scrollable, text, text_editor,
-    text_input,
-};
 use iced::widget::Column;
+use iced::widget::{
+    button, column, combo_box, pick_list, row, scrollable, text, text_editor, text_input,
+};
 use iced::Element;
 use std::collections::HashMap;
 
@@ -294,10 +293,7 @@ fn make_cat_label_content<'a>(
 }
 
 // the update method to handle people related messages
-pub fn person_update(
-    guistate: &mut RoloGuiState,
-    message: PeopleMessage,
-) -> iced::Task<Message> {
+pub fn person_update(guistate: &mut RoloGuiState, message: PeopleMessage) -> iced::Task<Message> {
     match message {
         PeopleMessage::PeopleButtonPressed => {
             guistate.main_state.panel_state = MainPanelEnum::People;
@@ -335,12 +331,13 @@ pub fn person_update(
         }
         PeopleMessage::DelPerson(id) => {
             if let Some(dex) = &mut guistate.rolodex {
-		if dex.check_noref(id) {
+                if dex.check_noref(id) {
                     guistate.database_dirty = true;
                     (*dex).remove_person_entry(id);
-		} else {
-		    guistate.messageline = Err("Still references to person you attempted to delete".to_string());
-		}
+                } else {
+                    guistate.messageline =
+                        Err("Still references to person you attempted to delete".to_string());
+                }
             }
         }
         PeopleMessage::UnArchivePerson(id) => {
@@ -365,7 +362,7 @@ pub fn person_update(
                 Some(id) => guistate.rolodex.as_mut().unwrap().replace_person(id, pers),
             }
             guistate.people.clean();
-	    guistate.database_dirty = true;
+            guistate.database_dirty = true;
             guistate.mainpanel_dirty = false;
         }
         PeopleMessage::CancelPerson => {
@@ -397,74 +394,13 @@ pub fn person_update(
             }
         }
         PeopleMessage::ModifyLongLabelVal(catidx, lidx, validx, act) => {
-	    guistate.mainpanel_dirty = guistate.mainpanel_dirty || act.is_edit();
+            guistate.mainpanel_dirty = guistate.mainpanel_dirty || act.is_edit();
             guistate.people.person.long_data[catidx].labeled_content[lidx].content[validx]
                 .perform(act);
         }
         PeopleMessage::ChooseNewShortLabel(lstr) => guistate.people.person.short_pick = Some(lstr),
         PeopleMessage::ChooseNewLongLabel(lstr) => guistate.people.person.long_pick = Some(lstr),
-        PeopleMessage::AddShortLabelVal => {
-            if !guistate.people.person.short_val_entry.is_empty() {
-                let valstr = guistate.people.person.short_val_entry.clone();
-                guistate.people.person.short_val_entry = "".to_string();
-                if let Some(label) = &guistate.people.person.short_pick {
-                    match guistate.people.label_to_cat.get(label) {
-                        None => (),
-                        Some(cname) => {
-                            let mut found = false;
-                            let mut cidx = 0;
-
-                            for (idx, cls) in guistate.people.person.short_data.iter().enumerate() {
-                                if cls.cat == *cname {
-                                    found = true;
-                                    cidx = idx;
-                                    break;
-                                }
-                            }
-
-                            if !found {
-                                guistate.people.person.short_data.push(CatLabelStrings {
-                                    cat: cname.clone(),
-                                    labelstrs: vec![LabeledStrings {
-                                        label: label.clone(),
-                                        strings: vec![valstr.clone()],
-                                    }],
-                                })
-                            } else {
-                                let mut lidx = 0;
-                                found = false;
-
-                                for (idx, ls) in guistate.people.person.short_data[cidx]
-                                    .labelstrs
-                                    .iter()
-                                    .enumerate()
-                                {
-                                    if ls.label == *label {
-                                        found = true;
-                                        lidx = idx;
-                                        break;
-                                    }
-                                }
-
-                                if !found {
-                                    guistate.people.person.short_data[cidx].labelstrs.push(
-                                        LabeledStrings {
-                                            label: label.clone(),
-                                            strings: vec![valstr],
-                                        },
-                                    )
-                                } else {
-                                    guistate.people.person.short_data[cidx].labelstrs[lidx]
-                                        .strings
-                                        .push(valstr);
-                                }
-                            }
-                            guistate.mainpanel_dirty = true;
-                        }
-                    }
-                }
-            }
-        }
+        PeopleMessage::AddShortLabelVal => return add_short_label_val(guistate),
         PeopleMessage::ShortLabelInput(valstr) => {
             let val = valstr.clone().trim().to_string();
             if !val.is_empty() {
@@ -473,68 +409,7 @@ pub fn person_update(
             }
         }
         PeopleMessage::LongLabelInput(act) => guistate.people.person.long_val_entry.perform(act),
-        PeopleMessage::AddLongLabelVal => {
-            let content = guistate.people.person.long_val_entry.clone();
-            guistate.people.person.long_val_entry = text_editor::Content::new();
-            if !content.text().is_empty() {
-                if let Some(label) = &guistate.people.person.long_pick {
-                    match guistate.people.label_to_cat.get(label) {
-                        None => (),
-                        Some(cname) => {
-                            let mut found = false;
-                            let mut cidx = 0;
-
-                            for (idx, cls) in guistate.people.person.long_data.iter().enumerate() {
-                                if cls.cat == *cname {
-                                    found = true;
-                                    cidx = idx;
-                                    break;
-                                }
-                            }
-
-                            if !found {
-                                guistate.people.person.long_data.push(CatLabeledContent {
-                                    cat: cname.clone(),
-                                    labeled_content: vec![LabeledContent {
-                                        label: label.clone(),
-                                        content: vec![content.clone()],
-                                    }],
-                                })
-                            } else {
-                                let mut lidx = 0;
-                                found = false;
-
-                                for (idx, lc) in guistate.people.person.long_data[cidx]
-                                    .labeled_content
-                                    .iter()
-                                    .enumerate()
-                                {
-                                    if lc.label == *label {
-                                        found = true;
-                                        lidx = idx;
-                                        break;
-                                    }
-                                }
-
-                                if !found {
-                                    guistate.people.person.long_data[cidx].labeled_content.push(
-                                        LabeledContent {
-                                            label: label.clone(),
-                                            content: vec![content.clone()],
-                                        },
-                                    )
-                                } else {
-                                    guistate.people.person.long_data[cidx].labeled_content[lidx]
-                                        .content
-                                        .push(content.clone());
-                                }
-                            }
-                            guistate.mainpanel_dirty = true;
-                        }
-                    }
-                }
-            }
-        }
+        PeopleMessage::AddLongLabelVal => return add_long_label_val(guistate),
         PeopleMessage::DelAssoc(associdx, pid) => {
             guistate.people.person.assocs[associdx].remove_assoc(pid);
             guistate.mainpanel_dirty = true;
@@ -868,7 +743,7 @@ fn pers_assoc_picker<'a>(
     if !edit {
         return text("").into();
     }
-    let addp = edit && !assoc_pick.is_none() && !person_choice.is_none(); 
+    let addp = edit && !assoc_pick.is_none() && !person_choice.is_none();
 
     let addbutton = if !addp {
         button("Apply")
@@ -926,4 +801,134 @@ pub struct CatLabeledContent {
 pub struct LabeledContent {
     pub label: String,
     pub content: Vec<text_editor::Content>,
+}
+
+// add a value for a short label from the gui input holding fields
+fn add_short_label_val(guistate: &mut RoloGuiState) -> iced::Task<Message> {
+    if !guistate.people.person.short_val_entry.is_empty() {
+        let valstr = guistate.people.person.short_val_entry.clone();
+        guistate.people.person.short_val_entry = "".to_string();
+        if let Some(label) = &guistate.people.person.short_pick {
+            match guistate.people.label_to_cat.get(label) {
+                None => (),
+                Some(cname) => {
+                    let mut found = false;
+                    let mut cidx = 0;
+
+                    for (idx, cls) in guistate.people.person.short_data.iter().enumerate() {
+                        if cls.cat == *cname {
+                            found = true;
+                            cidx = idx;
+                            break;
+                        }
+                    }
+
+                    if !found {
+                        guistate.people.person.short_data.push(CatLabelStrings {
+                            cat: cname.clone(),
+                            labelstrs: vec![LabeledStrings {
+                                label: label.clone(),
+                                strings: vec![valstr.clone()],
+                            }],
+                        })
+                    } else {
+                        let mut lidx = 0;
+                        found = false;
+
+                        for (idx, ls) in guistate.people.person.short_data[cidx]
+                            .labelstrs
+                            .iter()
+                            .enumerate()
+                        {
+                            if ls.label == *label {
+                                found = true;
+                                lidx = idx;
+                                break;
+                            }
+                        }
+
+                        if !found {
+                            guistate.people.person.short_data[cidx]
+                                .labelstrs
+                                .push(LabeledStrings {
+                                    label: label.clone(),
+                                    strings: vec![valstr],
+                                })
+                        } else {
+                            guistate.people.person.short_data[cidx].labelstrs[lidx]
+                                .strings
+                                .push(valstr);
+                        }
+                    }
+                    guistate.mainpanel_dirty = true;
+                }
+            }
+        }
+    }
+    iced::Task::none()
+}
+
+// add a value for a long label from the gui input holding fields
+fn add_long_label_val(guistate: &mut RoloGuiState) -> iced::Task<Message> {
+    let content = guistate.people.person.long_val_entry.clone();
+    guistate.people.person.long_val_entry = text_editor::Content::new();
+    if !content.text().is_empty() {
+        if let Some(label) = &guistate.people.person.long_pick {
+            match guistate.people.label_to_cat.get(label) {
+                None => (),
+                Some(cname) => {
+                    let mut found = false;
+                    let mut cidx = 0;
+
+                    for (idx, cls) in guistate.people.person.long_data.iter().enumerate() {
+                        if cls.cat == *cname {
+                            found = true;
+                            cidx = idx;
+                            break;
+                        }
+                    }
+
+                    if !found {
+                        guistate.people.person.long_data.push(CatLabeledContent {
+                            cat: cname.clone(),
+                            labeled_content: vec![LabeledContent {
+                                label: label.clone(),
+                                content: vec![content.clone()],
+                            }],
+                        })
+                    } else {
+                        let mut lidx = 0;
+                        found = false;
+
+                        for (idx, lc) in guistate.people.person.long_data[cidx]
+                            .labeled_content
+                            .iter()
+                            .enumerate()
+                        {
+                            if lc.label == *label {
+                                found = true;
+                                lidx = idx;
+                                break;
+                            }
+                        }
+
+                        if !found {
+                            guistate.people.person.long_data[cidx].labeled_content.push(
+                                LabeledContent {
+                                    label: label.clone(),
+                                    content: vec![content.clone()],
+                                },
+                            )
+                        } else {
+                            guistate.people.person.long_data[cidx].labeled_content[lidx]
+                                .content
+                                .push(content.clone());
+                        }
+                    }
+                    guistate.mainpanel_dirty = true;
+                }
+            }
+        }
+    }
+    iced::Task::none()
 }

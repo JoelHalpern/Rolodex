@@ -6,6 +6,7 @@ use std::fs;
 use std::fs::File;
 
 mod category_gui;
+mod people_gui;
 mod person_gui;
 
 pub fn rologui_base() -> iced::Result {
@@ -25,7 +26,8 @@ enum Message {
     SaveFileSelected(rfd::FileHandle),
     Categories,
     CategoryMessages(category_gui::CategoryMessage),
-    PeopleMessages(person_gui::PeopleMessage),
+    PeopleMessages(people_gui::PeopleMessage),
+    PersonMessages(person_gui::PersonMessage),
     DiscardAll,
 }
 
@@ -34,7 +36,7 @@ pub struct RoloGuiState {
     rolodex: Option<RolodexBase>,
     main_state: MainPanelGuiState,
     category: category_gui::CategoryState,
-    people: person_gui::PeopleGuiState,
+    people: people_gui::PeopleGuiState,
     database_dirty: bool,
     mainpanel_dirty: bool,
     file_name: String,
@@ -48,7 +50,7 @@ impl Default for RoloGuiState {
             rolodex: None,
             main_state: MainPanelGuiState::default(),
             category: category_gui::CategoryState::new(),
-            people: person_gui::PeopleGuiState::default(),
+            people: people_gui::PeopleGuiState::default(),
             database_dirty: false,
             mainpanel_dirty: false,
             file_name: "".to_string(),
@@ -90,6 +92,7 @@ impl RoloGuiState {
                     self.people.clean();
                     self.database_dirty = false;
                     self.mainpanel_dirty = false;
+		    self.main_state.panel_state = MainPanelEnum::People;
                 }
             }
             Message::NewRolodex => {
@@ -100,6 +103,7 @@ impl RoloGuiState {
                     self.people.clean();
                     self.database_dirty = false;
                     self.mainpanel_dirty = false;
+		    self.main_state.panel_state = MainPanelEnum::People;
                 }
             }
             Message::FileCancelled => {
@@ -151,8 +155,8 @@ impl RoloGuiState {
                 if filep.exists() {
                     self.messageline = Ok("Renaming existing file".to_string());
                     if fs::rename(filep, bfpp).is_err() {
-			self.messageline = Err("Error Renaming file".to_string());
-		    };
+                        self.messageline = Err("Error Renaming file".to_string());
+                    };
                 }
                 let file_result = File::create(filep);
                 match file_result {
@@ -165,12 +169,16 @@ impl RoloGuiState {
                     Err(_) => self.messageline = Err("Error creating save file.".to_string()),
                 }
                 self.alt_control = false;
+                self.main_state.panel_state = MainPanelEnum::People;
             }
             Message::Categories => self.main_state.panel_state = MainPanelEnum::Categories,
             Message::CategoryMessages(mess) => {
                 return category_gui::category_update(self, mess);
             }
             Message::PeopleMessages(mess) => {
+                return people_gui::people_update(self, mess);
+            }
+            Message::PersonMessages(mess) => {
                 return person_gui::person_update(self, mess);
             }
         }
@@ -222,7 +230,7 @@ impl RoloGuiState {
                 };
                 if !self.alt_control && !self.mainpanel_dirty {
                     b5 = b5.on_press(Message::PeopleMessages(
-                        person_gui::PeopleMessage::PeopleButtonPressed,
+                        people_gui::PeopleMessage::PeopleButtonPressed,
                     ))
                 }
                 if !self.alt_control {
@@ -237,23 +245,25 @@ impl RoloGuiState {
     // dispatch to the various possible main panel display routines
     fn rolo_main_panel(&self) -> Column<'_, Message> {
         if self.alt_control {
-	    // display nothing if async file operations are running
+            // display nothing if async file operations are running
             column![]
         } else {
             match self.main_state.panel_state {
                 MainPanelEnum::Empty => column![],
                 MainPanelEnum::Categories => category_gui::category_panel(self),
-                MainPanelEnum::People => person_gui::people_panel(self),
+                MainPanelEnum::People => people_gui::people_list_panel(self),
+                MainPanelEnum::Person => person_gui::person_panel(self),
             }
         }
     }
 }
 
 #[derive(Debug, Clone)]
-enum MainPanelEnum {
+pub enum MainPanelEnum {
     Empty,
     Categories,
     People,
+    Person,
 }
 
 #[derive(Debug)]
@@ -276,6 +286,7 @@ impl Clone for MainPanelGuiState {
                 MainPanelEnum::Empty => MainPanelEnum::Empty,
                 MainPanelEnum::Categories => MainPanelEnum::Categories,
                 MainPanelEnum::People => MainPanelEnum::People,
+                MainPanelEnum::Person => MainPanelEnum::Person,
             },
         }
     }
@@ -319,11 +330,15 @@ fn select_load_file() -> Task<Message> {
 // invoke an rfd file selector async dialog for a faile to save into,
 // and send back a suitable message to the iced dispatcher
 fn select_save_file(fname: String) -> Task<Message> {
-    Task::future(rfd::AsyncFileDialog::new().set_file_name(fname).save_file()).then(|handle| {
-        match handle {
-            Some(handle) => Task::done(Message::SaveFileSelected(handle)),
-            None => Task::done(Message::FileCancelled),
-        }
+    Task::future(
+        rfd::AsyncFileDialog::new()
+            .set_file_name(fname)
+            .add_filter("json", &["json"])
+            .save_file(),
+    )
+    .then(|handle| match handle {
+        Some(handle) => Task::done(Message::SaveFileSelected(handle)),
+        None => Task::done(Message::FileCancelled),
     })
 }
 
